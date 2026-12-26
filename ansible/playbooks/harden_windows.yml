@@ -1,0 +1,57 @@
+---
+- name: Harden Windows host for Zero-Trust AI runtime
+  hosts: windows_hosts
+  vars:
+    iso27001_compliant: true
+
+  tasks:
+    - name: "[ISO 27001 A.12.6] Enable Windows Firewall on all profiles"
+      win_shell: |
+        Set-NetFirewallProfile -Profile Domain,Public,Private -Enabled True
+        Set-NetFirewallProfile -Profile Domain,Public,Private -DefaultInboundAction Block
+        Set-NetFirewallProfile -Profile Domain,Public,Private -DefaultOutboundAction Allow
+
+    - name: "[ISO 27001 A.13.1] Allow only RDP and API port"
+      win_firewall_rule:
+        name: "AI API Gateway"
+        localport: 8443
+        action: allow
+        direction: in
+        protocol: tcp
+        state: present
+        enabled: yes
+
+    - name: "[ISO 27001 A.9.2] Enforce password complexity"
+      win_shell: |
+        net accounts /minpwlen:14 /maxpwage:90 /minpwage:1 /uniquepw:5
+
+    - name: "[ISO 27001 A.12.4] Enable advanced audit policy"
+      win_shell: |
+        auditpol /set /subcategory:"Logon" /success:enable /failure:enable
+        auditpol /set /subcategory:"Process Creation" /success:enable /failure:enable
+        auditpol /set /subcategory:"Object Access" /success:enable /failure:enable
+
+    - name: "[ISO 27001 A.12.4] Install Docker Desktop via Chocolatey"
+      win_chocolatey:
+        name: docker-desktop
+        state: present
+
+    - name: "[ISO 27001 A.14.2] Create models directory"
+      win_file:
+        path: C:\ai-models
+        state: directory
+
+    - name: "[ISO 27001 A.14.2] Download Qwen model"
+      win_get_url:
+        url: https://huggingface.co/Qwen/Qwen2.5-Coder-0.5B-Instruct-GGUF/resolve/main/qwen2.5-coder-0.5b-instruct-q4_k_m.gguf
+        dest: C:\ai-models\qwen2.5-coder-0.5b-instruct-q4_k_m.gguf
+
+    - name: "[ISO 27001 A.12.6] Disable unnecessary services"
+      win_service:
+        name: "{{ item }}"
+        start_mode: disabled
+        state: stopped
+      loop:
+        - "Spooler"
+        - "XboxNetApiSvc"
+        - "DiagTrack"

@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Zero-Trust AI Dev Environment</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <header>
+        <h1>🛡️ Zero-Trust AI</h1>
+        <nav>
+            <button onclick="showTab('chat')">💬 Chat AI</button>
+            <button onclick="showTab('code')">🔍 Code Analysis</button>
+            <button onclick="showTab('logs')">📊 Logs</button>
+        </nav>
+    </header>
+    
+    <main>
+        <!-- Chat AI -->
+        <section id="chat" class="tab active">
+            <div class="container">
+                <div id="chat-messages"></div>
+                <div class="input-group">
+                    <textarea id="chat-input" placeholder="Escribe tu pregunta..." rows="3"></textarea>
+                    <button onclick="sendMessage()">Enviar</button>
+                </div>
+            </div>
+        </section>
+        
+        <!-- Code Analysis -->
+        <section id="code" class="tab">
+            <div class="container">
+                <textarea id="code-input" placeholder="Pega tu código aquí..." rows="10"></textarea>
+                <button onclick="analyzeCode()">Analizar</button>
+                <div id="analysis-result"></div>
+            </div>
+        </section>
+        
+        <!-- Logs -->
+        <section id="logs" class="tab">
+            <div class="container">
+                <button onclick="loadLogs()">Actualizar Logs</button>
+                <pre id="logs-output"></pre>
+            </div>
+        </section>
+    </main>
+    
+    <script src="app.js"></script>
+</body>
+</html>

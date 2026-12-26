@@ -1,1 +1,1 @@
-# zero-trust-ai
+# zerotrust-ai-devstack

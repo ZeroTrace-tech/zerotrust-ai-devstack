@@ -1,0 +1,33 @@
+# syntax=docker/dockerfile:1.6
+FROM python:3.11-slim AS builder
+
+RUN --mount=type=cache,target=/var/cache/apt \
+    apt-get update && \
+    apt-get install -y --no-install-recommends build-essential ca-certificates && \
+    rm -rf /var/lib/apt/lists/*
+
+WORKDIR /build
+COPY src/gateway/requirements.txt .
+RUN pip install --no-cache-dir --prefix=/install -r requirements.txt
+
+FROM python:3.11-slim
+
+RUN groupadd -r gateway && \
+    useradd -r -g gateway -u 10004 -d /app -s /sbin/nologin gateway
+
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends tini ca-certificates && \
+    rm -rf /var/lib/apt/lists/* /usr/share/doc /usr/share/man
+
+COPY --from=builder /install /usr/local
+
+WORKDIR /app
+COPY src/gateway /app/
+
+RUN chown -R gateway:gateway /app && chmod -R 555 /app
+
+USER gateway
+EXPOSE 8080
+
+ENTRYPOINT ["tini", "--"]
+CMD ["python", "-m", "uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8080", "--workers", "4"]

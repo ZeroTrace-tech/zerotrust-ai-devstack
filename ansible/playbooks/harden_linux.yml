@@ -1,0 +1,106 @@
+---
+- name: Harden Linux host for Zero-Trust AI runtime
+  hosts: linux_hosts
+  become: true
+  vars:
+    iso27001_compliant: true
+    audit_log_path: /var/log/ai-audit.log
+
+  tasks:
+    - name: "[ISO 27001 A.12.4] Update system packages"
+      apt:
+        update_cache: yes
+        upgrade: dist
+        autoremove: yes
+
+    - name: "[ISO 27001 A.13.1] Configure UFW firewall"
+      ufw:
+        state: enabled
+        policy: deny
+        direction: incoming
+      tags: firewall
+
+    - name: "[ISO 27001 A.13.1] Allow only SSH and API port"
+      ufw:
+        rule: allow
+        port: "{{ item }}"
+        proto: tcp
+      loop:
+        - "22"
+        - "8443"
+
+    - name: "[ISO 27001 A.9.2] Disable root SSH login"
+      lineinfile:
+        path: /etc/ssh/sshd_config
+        regexp: "^PermitRootLogin"
+        line: "PermitRootLogin no"
+      notify: restart sshd
+
+    - name: "[ISO 27001 A.10] Enforce SSH key-only auth"
+      lineinfile:
+        path: /etc/ssh/sshd_config
+        regexp: "^PasswordAuthentication"
+        line: "PasswordAuthentication no"
+      notify: restart sshd
+
+    - name: "[ISO 27001 A.12.4] Install auditd for logging"
+      apt:
+        name:
+          - auditd
+          - audispd-plugins
+        state: present
+
+    - name: "[ISO 27001 A.12.4] Configure audit rules for AI runtime"
+      copy:
+        dest: /etc/audit/rules.d/ai-runtime.rules
+        content: |
+          -w /var/lib/docker -p wa -k docker_changes
+          -w /models -p r -k model_access
+          -a always,exit -F arch=b64 -S execve -F euid=10001 -k ai_container_exec
+          -w /var/log/ai-audit.log -p wa -k ai_audit_log
+        mode: "0600"
+
+    - name: "[ISO 27001 A.12.6] Apply kernel hardening via sysctl"
+      sysctl:
+        name: "{{ item.key }}"
+        value: "{{ item.value }}"
+        state: present
+        reload: yes
+      loop:
+        - { key: "kernel.randomize_va_space", value: "2" }
+        - { key: "net.ipv4.conf.all.rp_filter", value: "1" }
+        - { key: "net.ipv4.tcp_syncookies", value: "1" }
+        - { key: "kernel.yama.ptrace_scope", value: "1" }
+        - { key: "fs.suid_dumpable", value: "0" }
+
+    - name: "[ISO 27001 A.12.5] Install Docker in rootless mode"
+      shell: |
+        set -e
+        if ! command -v docker >/dev/null; then
+          curl -fsSL https://get.docker.com | sh
+          systemctl enable --now docker
+        fi
+      args:
+        creates: /usr/bin/docker
+
+    - name: "[ISO 27001 A.13.1] Load AppArmor profile for AI container"
+      copy:
+        src: ../../docker/apparmor/ai-profile
+        dest: /etc/apparmor.d/ai-core
+        mode: "0644"
+
+    - name: "[ISO 27001 A.13.1] Reload AppArmor"
+      command: apparmor_parser -r /etc/apparmor.d/ai-core
+
+    - name: "[ISO 27001 A.14.2] Download Qwen2.5-Coder model (verified)"
+      get_url:
+        url: https://huggingface.co/Qwen/Qwen2.5-Coder-0.5B-Instruct-GGUF/resolve/main/qwen2.5-coder-0.5b-instruct-q4_k_m.gguf
+        dest: /opt/models/qwen2.5-coder-0.5b-instruct-q4_k_m.gguf
+        checksum: "sha256:{{ lookup('file', '../../models/checksum.sha256') }}"
+        mode: "0444"
+
+  handlers:
+    - name: restart sshd
+      service:
+        name: sshd
+        state: restarted

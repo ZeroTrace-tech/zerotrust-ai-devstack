@@ -1,0 +1,58 @@
+# syntax=docker/dockerfile:1.6
+# ===== Stage 1: Builder (multi-stage para minimizar imagen) =====
+FROM python:3.11-slim AS builder
+
+ARG MODEL_URL="https://huggingface.co/Qwen/Qwen2.5-Coder-0.5B-Instruct-GGUF/resolve/main/qwen2.5-coder-0.5b-instruct-q4_k_m.gguf"
+
+# Sin caché de APT, sin docs, sin recomendados
+RUN rm -f /etc/apt/apt.conf.d/docker-clean
+RUN --mount=type=cache,target=/var/cache/apt \
+    apt-get update && \
+    apt-get install -y --no-install-recommends \
+        build-essential curl ca-certificates && \
+    rm -rf /var/lib/apt/lists/*
+
+WORKDIR /build
+COPY src/requirements.txt .
+RUN pip install --no-cache-dir --prefix=/install -r requirements.txt
+
+# ===== Stage 2: Runtime ultra-ligero =====
+FROM python:3.11-slim AS runtime
+
+# Usuario no-root (ISO 27001 A.9.2)
+RUN groupadd -r aiuser && useradd -r -g aiuser -u 10001 -d /app -s /sbin/nologin aiuser
+
+# Instalar solo librerías mínimas de runtime
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends \
+        libgomp1 libstdc++6 ca-certificates tini && \
+    rm -rf /var/lib/apt/lists/* && \
+    rm -rf /usr/share/doc /usr/share/man /root/.cache
+
+# Copiar binarios compilados
+COPY --from=builder /install /usr/local
+
+WORKDIR /app
+COPY src/ /app/
+
+# Montaje del modelo en runtime (no embebido en imagen → imagen < 200MB)
+RUN mkdir -p /models /tmp/inference && \
+    chown -R aiuser:aiuser /app /tmp/inference && \
+    chmod -R 555 /app && \
+    chmod 1777 /tmp/inference
+
+# Variables de seguridad
+ENV PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    MODEL_PATH=/models/model.gguf \
+    N_CTX=1024 \
+    N_THREADS=2 \
+    N_GPU_LAYERS=0 \
+    LOG_LEVEL=INFO
+
+USER aiuser
+EXPOSE 8080
+
+# tini como init (reap zombie processes)
+ENTRYPOINT ["tini", "--"]
+CMD ["python", "-m", "uvicorn", "api.main:app", "--host", "0.0.0.0", "--port", "8080", "--workers", "1"]

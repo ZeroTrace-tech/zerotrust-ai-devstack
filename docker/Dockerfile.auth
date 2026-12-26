@@ -1,0 +1,19 @@
+FROM python:3.11-slim
+
+RUN groupadd -r authuser && useradd -r -g authuser -u 10002 -d /app -s /sbin/nologin authuser
+
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends tini && \
+    rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+COPY src/auth /app/
+RUN pip install --no-cache-dir fastapi uvicorn pyjwt cryptography
+
+RUN chown -R authuser:authuser /app && chmod -R 555 /app
+
+USER authuser
+EXPOSE 8081
+
+ENTRYPOINT ["tini", "--"]
+CMD ["python", "-m", "uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8081", "--workers", "2"]

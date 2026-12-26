@@ -1,0 +1,30 @@
+{
+  "name": "Zero-Trust AI Dev",
+  "dockerComposeFile": "../docker/docker-compose.yml",
+  "service": "ai-core",
+  "workspaceFolder": "/app",
+  "remoteUser": "aiuser",
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "ms-python.python",
+        "ms-azuretools.vscode-docker",
+        "redhat.ansible",
+        "ms-vscode-remote.remote-containers",
+        "tamasfe.even-better-toml"
+      ],
+      "settings": {
+        "python.defaultInterpreterPath": "/usr/local/bin/python",
+        "python.analysis.typeCheckingMode": "strict",
+        "editor.formatOnSave": true,
+        "[python]": { "editor.defaultFormatter": "ms-python.python" }
+      }
+    }
+  },
+  "postCreateCommand": "pip install -r /app/requirements-dev.txt",
+  "forwardPorts": [8080, 8443],
+  "portsAttributes": {
+    "8080": { "label": "AI Core (internal)", "onAutoForward": "ignore" },
+    "8443": { "label": "API Gateway (mTLS)", "onAutoForward": "notify" }
+  }
+}

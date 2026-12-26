@@ -1,0 +1,24 @@
+#include <tunables/global>
+profile ai-core flags=(attach_disconnected,mediate_deleted) {
+  #include <abstractions/base>
+  #include <abstractions/python>
+  
+  capability net_bind_service,
+  
+  /app/** r,
+  /models/** r,
+  /tmp/inference/** rw,
+  /usr/local/lib/** r,
+  /usr/lib/** r,
+  /etc/ssl/certs/** r,
+  
+  deny /etc/shadow rw,
+  deny /etc/passwd w,
+  deny /proc/** w,
+  deny /sys/** w,
+  
+  network inet stream,
+  network inet dgram,
+  deny network raw,
+  deny network packet,
+}

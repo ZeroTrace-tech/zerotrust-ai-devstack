@@ -1,0 +1,44 @@
+# syntax=docker/dockerfile:1.6
+FROM python:3.11-slim AS builder
+
+RUN rm -f /etc/apt/apt.conf.d/docker-clean
+RUN --mount=type=cache,target=/var/cache/apt \
+    apt-get update && \
+    apt-get install -y --no-install-recommends \
+        build-essential ca-certificates && \
+    rm -rf /var/lib/apt/lists/*
+
+WORKDIR /build
+COPY src/code-analysis/requirements.txt .
+RUN pip install --no-cache-dir --prefix=/install -r requirements.txt
+
+# ===== Runtime =====
+FROM python:3.11-slim AS runtime
+
+RUN groupadd -r analyzer && \
+    useradd -r -g analyzer -u 10003 -d /app -s /sbin/nologin analyzer
+
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends \
+        libgomp1 tini ca-certificates && \
+    rm -rf /var/lib/apt/lists/* /usr/share/doc /usr/share/man /root/.cache
+
+COPY --from=builder /install /usr/local
+
+WORKDIR /app
+COPY src/code-analysis /app/
+
+RUN mkdir -p /tmp/analysis && \
+    chown -R analyzer:analyzer /app /tmp/analysis && \
+    chmod -R 555 /app && \
+    chmod 1777 /tmp/analysis
+
+ENV PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    ANALYSIS_TIMEOUT=30
+
+USER analyzer
+EXPOSE 8082
+
+ENTRYPOINT ["tini", "--"]
+CMD ["python", "-m", "uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8082", "--workers", "2"]
